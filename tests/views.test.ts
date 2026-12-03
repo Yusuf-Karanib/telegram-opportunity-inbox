@@ -15,6 +15,19 @@ test("planning items with passed deadlines are overdue", () => {
   assert.equal(matchesView(row, "overdue", now), true);
 });
 
+test("a multi-day event starting does not make it overdue, but a missed action does", () => {
+  const event = opportunityFixture({
+    category: "event",
+    event_at: "2026-11-10T20:00:00Z",
+    event_raw: "11-12 November 2026",
+    event_precision: "date",
+  });
+  const during = new Date("2026-11-11T12:00:00Z");
+  assert.equal(matchesView(event, "overdue", during), false);
+  assert.equal(matchesView(event, "saved", new Date("2026-12-02T04:00:00Z")), true);
+  assert.equal(matchesView({ ...event, next_action_at: "2026-11-10T04:00:00Z" }, "overdue", during), true);
+});
+
 test("applied items appear in waiting but not deadline overdue", () => {
   const row = opportunityFixture({
     status: "applied",

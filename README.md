@@ -6,7 +6,9 @@ Paste or forward opportunity text. The bot creates a review draft, extracts only
 
 The scout runs at **7:00 AM and 7:00 PM UAE time**. Every run checks direct official pages for GDG UAE chapters, Dubai Future Foundation, Hub71, startAD, MBZUAI AI Nexus, ChallengeON, 42 Abu Dhabi, NASA Space Apps UAE, AI for Good, Dubai Future Forum, Dubai AI Campus, Dubai AI Festival, Dubai Chambers, and ADNEC. It also runs fifteen English and Arabic public web searches across UAE organizations, universities, communities, event calendars, platforms, and indexed social posts. Use `/discover` to run the same check immediately.
 
-When a scheduled search finds nothing new, the bot sends one short confirmation instead of staying silent.
+The evening run rotates three of its fifteen searches across employers, research labs, builder meetups and startup cohorts. Over three evenings it uses nine focused queries. Longer organizer calendars keep their leading links in every scan and rotate the remaining links. The scout also reads the ElevenLabs careers directory for internships, apprenticeships and fellowships. A role must pass the usual date, access and relevance checks.
+
+When a scheduled search finds nothing new, the bot sends a short confirmation. Delivery problems appear in the search result and in `/health`.
 
 Public social posts are discovery leads, not proof. They are sent only when they clearly say applications or registration are open and include a future date. The bot checks recent social results each run, but it does not log into social accounts or read private or unindexed posts.
 
@@ -30,6 +32,8 @@ The human-readable retained list is [OPPORTUNITY_TRACKER.md](OPPORTUNITY_TRACKER
 ## Views
 
 Use `/inbox` for Saved/Planning, Upcoming, Overdue, Waiting, Registered, Accepted, Rejected, Completed, and Archived views.
+
+Event and application alerts arrive before the relevant date. A date-only event gets a reminder the previous morning at 9 AM UAE time. Passed deadlines remain visible in Overdue. A finished event stays in your saved history until you change its status. You can still set a follow-up for after it ends.
 
 Use `/health` to see the last search result, source failures, and cards waiting to send. `/discover` starts a manual search; repeated requests within ten minutes are skipped. The database prevents overlapping searches and records interrupted runs.
 

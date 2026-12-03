@@ -1,6 +1,16 @@
 # Verification
 
-Checked on 26 October 2026, UAE time.
+## 3 December 2026
+
+- The unchanged 2 December morning run checked 17 official sources and completed 15 web searches. All ten matches were duplicates and its delivery queue was empty.
+- The updated code passed 122 local tests, Deno type checks for all three functions and Deno's recommended lint rules. The npm audit reported zero known vulnerabilities in the lockfile.
+- A simulated 29-link organizer calendar yielded every listing over four scans at 12 links per scan. Six morning/evening search slots stayed at 15 web requests each.
+- The same public-page reader used by the worker read the ElevenLabs careers directory. No placement title matched at the time of the check. Tests cover an open internship, a closed listing and an ordinary senior role.
+- Fixed-time tests using the NASA and MBZUAI dates checked that old events stop generating reminders and manually scheduled follow-ups keep their delivery keys. Fake Telegram responses covered confirmed, failed and uncertain sends.
+- The release requires only the existing bot, discovery and reminder functions. To roll back, redeploy those three functions from commit `028dbe1`. Existing records, job schedules and database schema are compatible.
+- After release, inspect the next scheduled run in `/health` and check reminder delivery history after 8 AM UAE time. Long calendars and deeper search queries improve coverage; future card counts depend on what organizers actually publish.
+
+## 26 October 2026
 
 - 103 automated tests passed, including regression cases from the real Telegram inbox.
 - Deno type checks passed for opportunity-bot, opportunity-discovery, and opportunity-reminders.

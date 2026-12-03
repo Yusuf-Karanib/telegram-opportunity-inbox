@@ -161,6 +161,22 @@ export function gdgUpcomingEventUrls(html: string): string[] {
   return [...new Set(urls)].slice(0, 10);
 }
 
+function gdgRegistrationStatus(text: string): OpportunityListingStatus {
+  // A closed discount tier or a sold-out previous edition says nothing about ordinary admission.
+  const admission = text.split(/(?<=[.!?;])\s+|\n+/)
+    .filter((line) => !/\b(?:last year|previous edition|early[- ]bird|vip (?:pass|tickets?)|if .{0,40}(?:full|sell[s]? out|sold out)|(?:is |are )?not (?:yet )?(?:fully booked|sold out|closed))\b/i.test(line))
+    .join("\n");
+  if (CANCELLED_SIGNAL.test(admission) || isClearlyClosedOpportunity(admission) ||
+    /\b(?:(?:registration|rsvps?) (?:is |are )?closed|fully booked|sold out|no (?:more )?(?:places|seats|tickets) (?:left|available)|wait[- ]?list[- ]only|join (?:our |the )?wait[- ]?list|invitation[- ]only|invite[- ]only)\b/i.test(admission)) {
+    return "closed";
+  }
+  if (NOT_OPEN_SIGNAL.test(admission)) return "not_open_yet";
+  if (/\b(?:registration|rsvps?|ticket sales)\s+(?:(?:is|are)\s+)?(?:now\s+)?open\b|\b(?:register|rsvp|book tickets?) now\b|التسجيل مفتوح/i.test(admission)) {
+    return "open";
+  }
+  return "unverified";
+}
+
 export function gdgCandidateFromEventPage(
   html: string,
   sourceName: string,
@@ -178,6 +194,10 @@ export function gdgCandidateFromEventPage(
   if (!title || !sourceUrl || !Number.isFinite(start.getTime()) || start <= checkedAt) return null;
 
   const description = plainText(event.description || event.description_short, 2_000);
+  const registrationType = textValue(event.event_type_title, 100);
+  const registrationText = [title, registrationType, description].join("\n");
+  const registrationStatus = gdgRegistrationStatus(registrationText);
+  if (registrationStatus === "closed" || registrationStatus === "not_open_yet") return null;
   const dateConflict = eventDateConflict(description, start, textValue(event.event_timezone, 80) || "Asia/Dubai");
   const tags = Array.isArray(event.tags) ? event.tags.map((tag) => String(tag)).join(" ") : "";
   if (NON_OPPORTUNITY_LISTING.test(`${title} ${description}`)) return null;
@@ -188,7 +208,7 @@ export function gdgCandidateFromEventPage(
     : /\bcompetition|challenge\b/i.test(`${title} ${description}`)
     ? "competition"
     : "event";
-  const registration = textValue(event.event_type_title, 100) ||
+  const registration = registrationType ||
     (event.registration_required === true ? "Registration required; cost not stated" : "Not stated");
   const virtual = event.is_virtual_event === true || textValue(event.audience_type, 30) === "VIRTUAL";
   const locationParts = virtual
@@ -226,9 +246,8 @@ export function gdgCandidateFromEventPage(
       : "Relevant in-person UAE technology learning and networking.",
     source_platform: "Official GDG page",
     official_source_url: sourceUrl,
-    listing_status: event.registration_required === true && event.allow_registration_as_a_guest === true
-      ? "open"
-      : "unverified",
+    // Guest sign-in is an access setting. Availability needs its own evidence.
+    listing_status: registrationStatus,
     evidence_level: "official",
     cost: registration,
     location,
@@ -348,7 +367,21 @@ export function hasFocusedOpportunityRelevance(name: unknown, description: unkno
     .replace(/\bhttps?:\/\/\S+|\bwww[.]\S+/gi, " ");
   return FOCUSED_OPPORTUNITY_RELEVANCE.test(withoutLinks);
 }
-const AGGREGATOR_HOSTS = new Set(["devpost.com", "meetup.com", "eventbrite.com", "f6s.com", "lu.ma", "hackathons.ae", "cyberelites.ae"]);
+const AGGREGATOR_HOSTS = new Set(["devpost.com", "meetup.com", "eventbrite.com", "f6s.com", "lu.ma", "luma.com", "hackathons.ae", "cyberelites.ae"]);
+
+// Match role detail pages only. A careers directory can contain many unrelated
+// locations, dates and requirements, even on the employer's own website.
+const PLACEMENT_TITLE = /\b(?:interns?|internships?|apprentices?|apprenticeships?|fellows?|fellowships?|graduate trainees?)\b/i;
+export const ELEVENLABS_PLACEMENTS: DirectListingSource = {
+  key: "elevenlabs-placements",
+  name: "ElevenLabs placements",
+  organization: "ElevenLabs",
+  url: "https://elevenlabs.io/careers/positions",
+  allowedHosts: ["elevenlabs.io"],
+  pathPattern: /^\/careers\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/[a-z0-9-]+\/?$/i,
+  anchorTextPattern: PLACEMENT_TITLE,
+  maximumLinks: 4,
+};
 const KNOWN_OFFICIAL_HOSTS = new Set([
   "42abudhabi.ae",
   "mbzuai.ac.ae",
@@ -396,11 +429,11 @@ const KNOWN_OFFICIAL_HOSTS = new Set([
 const DATE_FRAGMENT = String.raw`(?:\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?)?|\d{1,2}[\/-]\d{1,2}[\/-]\d{4}(?:\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?|\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{4}(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?[,]?\s+\d{4}(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?)`;
 
 export function opportunitySearchQueries(checkedAt = new Date()): OpportunitySearchQuery[] {
-  const year = checkedAt.getUTCFullYear();
+  const year = Number(dubaiDateString(checkedAt).slice(0, 4));
   const years = `(${year} OR ${year + 1})`;
   const topics = `(AI OR "artificial intelligence" OR software OR robotics OR cloud OR cybersecurity OR data OR "deep tech" OR startup)`;
   const uae = `(UAE OR Dubai OR "Abu Dhabi" OR Sharjah OR "Al Ain" OR Ajman OR "Ras Al Khaimah")`;
-  return [
+  const searches: OpportunitySearchQuery[] = [
     {
       key: "uae-programs-internships",
       query: `${uae} ${topics} (internship OR apprenticeship OR fellowship OR accelerator OR mentorship OR residency OR "student program" OR "applications open") ${years}`,
@@ -466,6 +499,32 @@ export function opportunitySearchQueries(checkedAt = new Date()): OpportunitySea
       searchLanguage: "ar",
     },
   ];
+  // Morning covers all broad topics. In the evening, use three overlapping
+  // slots for narrower searches that small organisers and employers can rank in.
+  const rotation = opportunitySearchPage(checkedAt);
+  if (rotation === 0) return searches;
+  const focused = [
+    [
+      ["employer-placements", '(site:elevenlabs.io OR site:g42.ai OR site:core42.ai) (internship OR apprentice OR fellowship) (UAE OR remote OR worldwide)'],
+      ["builder-meetups", '(site:luma.com OR site:lu.ma OR site:meetup.com) (Dubai OR "Abu Dhabi" OR Sharjah) (AI OR robotics OR cloud) (builders OR workshop OR meetup)'],
+      ["university-labs", '(site:mbzuai.ac.ae OR site:ku.ac.ae OR site:nyu.edu) (research internship OR visiting student OR research assistantship) (Dubai OR "Abu Dhabi" OR UAE)'],
+    ],
+    [
+      ["startup-cohorts", '(site:hub71.com OR site:sheraa.com OR site:startad.ae) (founders OR startup) (cohort OR accelerator OR mentorship) apply'],
+      ["robotics-teams", '(Dubai OR "Abu Dhabi" OR Sharjah) (robotics OR automation) ("call for teams" OR challenge OR workshop OR "open call")'],
+      ["sponsored-research", '(software OR robotics OR AI) (fellowship OR "summer school") ("travel support" OR "fully funded") (international OR worldwide)'],
+    ],
+    [
+      ["official-challenges", '(site:atrc.ae OR site:dubaifuture.ae OR site:devpost.com) (AI OR robotics OR cloud) (hackathon OR challenge) (Dubai OR UAE OR worldwide)'],
+      ["uae-partner-events", '("42 Abu Dhabi" OR "GDG Sharjah" OR "GDG Dubai" OR "GDG Abu Dhabi") (partner OR workshop OR hackathon OR register)'],
+      ["open-source-mentors", '(software OR AI) ("open source" OR robotics) (mentorship OR fellowship) (remote OR worldwide) apply'],
+    ],
+  ][rotation - 1];
+  const rotatingKeys = ["uae-early-career", "uae-innovation-hubs", "uae-startup-research"];
+  return [
+    ...searches.filter((search) => !rotatingKeys.includes(search.key)),
+    ...focused.map(([key, query]) => ({ key, query, freshness: "pm" as const })),
+  ];
 }
 
 export function opportunitySearchPage(checkedAt = new Date()): 0 | 1 | 2 | 3 {
@@ -502,9 +561,10 @@ function htmlAttribute(tag: string, name: string): string {
   return match ? decodeHtml(match[2]).trim() : "";
 }
 
-export function directListingLinks(html: string, source: DirectListingSource): string[] {
+export function directListingLinks(html: string, source: DirectListingSource, checkedAt = new Date()): string[] {
   const output = new Set<string>();
   const sourceUrl = new URL(source.url);
+  const listingUrl = canonicalizeUrl(source.url);
   for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
     const rawHref = htmlAttribute(match[1], "href");
     const anchorText = plainText(match[2], 500);
@@ -520,11 +580,21 @@ export function directListingLinks(html: string, source: DirectListingSource): s
     if (!source.allowedHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))) continue;
     if (!source.pathPattern.test(resolved.pathname)) continue;
     const canonical = canonicalizeUrl(resolved.toString());
-    if (!canonical || canonical === canonicalizeUrl(source.url)) continue;
+    if (!canonical || canonical === listingUrl) continue;
     output.add(canonical);
-    if (output.size >= source.maximumLinks) break;
   }
-  return [...output];
+  const links = [...output];
+  if (links.length <= source.maximumLinks) return links;
+
+  // Revisit the first listings on each run while the remaining slots move
+  // through the calendar. Dubai is UTC+4 year-round.
+  const pinned = Math.floor(source.maximumLinks / 2);
+  const rotating = source.maximumLinks - pinned;
+  const tail = links.slice(pinned);
+  const hour = 60 * 60 * 1_000;
+  const slot = Math.floor((checkedAt.getTime() + 4 * hour) / (12 * hour));
+  const start = (slot * rotating) % tail.length;
+  return [...links.slice(0, pinned), ...Array.from({ length: rotating }, (_, i) => tail[(start + i) % tail.length])];
 }
 
 export function candidateFromOfficialPageHtml(
@@ -762,10 +832,6 @@ function schemaTypes(record: Record<string, unknown>): string {
   return strings(record["@type"] ?? record.type).join(" ").toLowerCase();
 }
 
-function firstSchema(result: BraveWebResult, pattern: RegExp): Record<string, unknown> | null {
-  return schemaRecords(result).find((record) => pattern.test(schemaTypes(record))) ?? null;
-}
-
 function namedValue(value: unknown): string {
   const direct = strings(value).find(Boolean);
   if (direct) return cleanText(direct, 300);
@@ -825,7 +891,7 @@ function sourcePlatform(url: URL): string {
   if (host.endsWith("meetup.com")) return "Meetup";
   if (host.endsWith("eventbrite.com")) return "Eventbrite";
   if (host.endsWith("f6s.com")) return "F6S";
-  if (host === "lu.ma" || host.endsWith(".lu.ma")) return "Luma";
+  if (host === "lu.ma" || host.endsWith(".lu.ma") || host === "luma.com" || host.endsWith(".luma.com")) return "Luma";
   if (host === "hackathons.ae" || host.endsWith(".hackathons.ae")) return "Hackathons UAE";
   return host.replace(/^www\./, "");
 }
@@ -843,6 +909,7 @@ function evidenceLevel(url: URL, organization: string): OpportunityEvidenceLevel
     host === "instagram.com" || host.endsWith(".instagram.com")
   ) return "social_lead";
   if (hostMatches(host, AGGREGATOR_HOSTS)) return "aggregator";
+  if (host === "elevenlabs.io") return ELEVENLABS_PLACEMENTS.pathPattern.test(url.pathname) ? "official" : "web_listing";
   if (hostMatches(host, KNOWN_OFFICIAL_HOSTS) || host.endsWith(".gov.ae") || host.endsWith(".ac.ae")) return "official";
   if (!organization) return "web_listing";
   const hostWords = host.replace(/^www\./, "").split(/[.\-_]/).filter((word) => word.length >= 4);
@@ -946,15 +1013,32 @@ function schemaOrganization(schema: Record<string, unknown> | null): string {
 function schemaLocation(schema: Record<string, unknown> | null): string {
   if (!schema) return "";
   const location = schema.location ?? schema.jobLocation ?? schema.applicantLocationRequirements;
+  if (typeof location === "string") return cleanText(location, 300);
   const records = flattenRecords(location, 30);
   const parts = records.flatMap((record) => [
     namedValue(record.name),
+    typeof record.address === "string" ? record.address : "",
     namedValue(record.streetAddress),
     namedValue(record.addressLocality),
     namedValue(record.addressRegion),
     namedValue(record.addressCountry),
   ]).filter(Boolean);
   return cleanText([...new Set(parts)].join(", "), 300);
+}
+
+function hasStructuredUaeVenue(schema: Record<string, unknown>): boolean {
+  if (!schemaTypes(schema).includes("event")) return false;
+  const places = Array.isArray(schema.location) ? schema.location : [schema.location];
+  return places.some((place) => {
+    if (typeof place === "string") return UAE_ACCESS.test(place);
+    const address = asRecord(place)?.address;
+    if (typeof address === "string") return UAE_ACCESS.test(address);
+    const fields = asRecord(address);
+    if (!fields) return false;
+    const country = namedValue(fields.addressCountry);
+    if (country) return /^(?:AE|ARE|UAE|United Arab Emirates|الإمارات(?: العربية المتحدة)?)$/i.test(country);
+    return UAE_ACCESS.test([namedValue(fields.addressLocality), namedValue(fields.addressRegion)].join(" "));
+  });
 }
 
 function textLocation(text: string): string {
@@ -1008,6 +1092,31 @@ function costValue(text: string, schema: Record<string, unknown> | null): string
 function sentenceWith(text: string, pattern: RegExp, maximumLength = 350): string {
   const sentences = text.split(/(?<=[.!?])\s+|\n+/).map((value) => cleanText(value, maximumLength));
   return sentences.find((value) => pattern.test(value)) ?? "";
+}
+
+// Only suppress a remote listing when a mandatory residence statement names a
+// known foreign location. Other residence terms stay visible for Yusuf to check.
+const FOREIGN_RESIDENCE = /^(?:the )?(?:US|USA|United States(?: of America)?|UK|United Kingdom|Canada|India|Australia|New Zealand|EU|European Union|EEA|European Economic Area|Europe|Germany|France|Singapore|Saudi Arabia|Qatar|Oman|Bahrain|Kuwait|Egypt|Jordan|Pakistan)$/i;
+const FOREIGN_DEMONYM = /^(?:US|USA|UK|American|British|Canadian|Indian|Australian|European|German|French|Singaporean|Saudi|Qatari|Omani|Bahraini|Kuwaiti|Egyptian|Jordanian|Pakistani)$/i;
+const FOREIGN_RESIDENCE_ACCESS = "Requires residence outside the UAE";
+
+function remoteResidenceRule(text: string): { evidence: string; foreignOnly: boolean } | null {
+  if (!REMOTE_ACCESS.test(text)) return null;
+  let uncertain: { evidence: string; foreignOnly: boolean } | null = null;
+  for (const sentence of text.split(/\n+|[!?;]\s*|\.(?=\s|$)/)) {
+    const evidence = sentence.trim();
+    const clause = evidence.replace(/^(?:eligibility|who can apply)\s*:\s*/i, "").trim();
+    const named = /^(?:only residents of|(?:(?:open|available) only to|(?:restricted|limited) to) residents of|(?:applicants?|participants?|candidates?|you) (?:must|need to) (?:currently )?(?:live (?:and work )?in|reside in|be based in|be (?:a )?residents? of))\s+(.+?)(?:\s+(?:are eligible|may apply|can apply|only))?$/i.exec(clause)
+      ?? /^(?:(?:open|available) to )?residents of (.+?) only$/i.exec(clause);
+    const adjective = /^(?:only |(?:(?:open|available) only to|(?:restricted|limited) to) )(.+?) residents(?: may apply| are eligible)?$/i.exec(clause)
+      ?? /^(?:(?:open|available) to )?(.+?) residents only$/i.exec(clause);
+    if (!named && !adjective) continue;
+    const place = (named?.[1] ?? adjective![1]).trim();
+    if (UAE_ACCESS.test(place)) continue;
+    if ((named ? FOREIGN_RESIDENCE : FOREIGN_DEMONYM).test(place)) return { evidence, foreignOnly: true };
+    uncertain ??= { evidence, foreignOnly: false };
+  }
+  return uncertain;
 }
 
 function benefitsFrom(text: string, category: OpportunityCategory): string[] {
@@ -1075,20 +1184,32 @@ export function candidateFromBraveResult(
   if (url.protocol !== "https:" || url.username || url.password) return null;
 
   const searchTitle = cleanSearchTitle(result.title);
+  if (url.hostname === "elevenlabs.io" && (!ELEVENLABS_PLACEMENTS.pathPattern.test(url.pathname) || !PLACEMENT_TITLE.test(searchTitle))) return null;
   const text = resultText(result);
   const primaryText = primaryResultText(result);
   const labelledFactText = cleanSearchText([
     primaryText,
     ...strings(result.extra_snippets).slice(0, 2),
   ].join("\n"), 6_000);
-  const schema = firstSchema(result, /event|jobposting|course|educationaloccupationalprogram/);
+  const records = schemaRecords(result).filter((record) =>
+    /event|jobposting|course|educationaloccupationalprogram/.test(schemaTypes(record))
+  );
+  const title = searchTitle.split(/\s*\|\s*/, 1)[0].toLowerCase();
+  const titleMatch = records.find((record) => title && cleanSearchTitle(record.name ?? record.title).toLowerCase() === title);
+  const urlMatches = records.filter((record) =>
+    typeof record.url === "string" && !record.url.includes("#") && canonicalizeUrl(record.url) === sourceUrl
+  );
+  const matching = titleMatch ?? (urlMatches.length === 1 ? urlMatches[0] : null);
+  const schema = matching ?? (records.length === 1 ? records[0] : null);
   const structuredOrganization = schemaOrganization(schema);
   const platform = sourcePlatform(url);
   const evidence = evidenceLevel(url, structuredOrganization);
   if (ARTICLE_TITLE.test(searchTitle) && evidence !== "official") return null;
   if (!text || !primaryText || COMPLETION_OR_NEWS.test(primaryText) || FINISHED_SIGNAL.test(primaryText) || NON_OPPORTUNITY_LISTING.test(primaryText) || SCHOOL_ONLY.test(primaryText)) return null;
   if (!schema && (!OPPORTUNITY_SIGNAL.test(primaryText) || !RELEVANT_TECH.test(primaryText))) return null;
-  if (!UAE_ACCESS.test(primaryText) && !REMOTE_ACCESS.test(primaryText) && !PRIORITY_ORGANIZATION.test(primaryText)) return null;
+  // A related event's venue must never establish access to the featured event.
+  const hasUaeAccess = UAE_ACCESS.test(primaryText) || Boolean(pageVerified && matching && hasStructuredUaeVenue(matching));
+  if (!hasUaeAccess && !REMOTE_ACCESS.test(primaryText) && !PRIORITY_ORGANIZATION.test(primaryText)) return null;
 
   const schemaStatus = cleanText(schema?.eventStatus, 180);
   const status: OpportunityListingStatus = /EventCancelled/i.test(schemaStatus) ? "cancelled"
@@ -1133,7 +1254,10 @@ export function candidateFromBraveResult(
       return rule ? `${match[1]} pass: ${rule}` : "";
     }).filter(Boolean);
   const commitment = sentenceWith(primaryText, /\b(?:weeks?|months?|hours? per week|full.?time|part.?time|duration|runs? from)\b/i) || "Not stated";
-  const access = /\binvite.?only\b/i.test(text)
+  const residenceRule = remoteResidenceRule(primaryText);
+  const access = residenceRule?.foreignOnly
+    ? FOREIGN_RESIDENCE_ACCESS
+    : /\binvite.?only\b/i.test(text)
     ? "Invite only"
     : /\breferral required\b/i.test(text)
     ? "Referral required"
@@ -1156,7 +1280,7 @@ export function candidateFromBraveResult(
 
   let fitScore = 42;
   if (RELEVANT_TECH.test(primaryText)) fitScore += 12;
-  if (UAE_ACCESS.test(primaryText) || REMOTE_ACCESS.test(primaryText)) fitScore += 10;
+  if (hasUaeAccess || REMOTE_ACCESS.test(primaryText)) fitScore += 10;
   if (MEANINGFUL_AFFILIATION.test(primaryText)) fitScore += 14;
   if (PRIORITY_ORGANIZATION.test(primaryText)) fitScore += 10;
   if (status === "open") fitScore += 6;
@@ -1173,7 +1297,7 @@ export function candidateFromBraveResult(
     ...(restrictions === "Not stated" ? ["Nationality, residency, student, age, or experience restrictions are not stated"] : []),
     ...(["social_lead", "web_listing"].includes(evidence) ? ["An official application or registration page was not confirmed from this result"] : []),
   ];
-  const recommendation = evidence === "official" && !pageVerified
+  const recommendation = residenceRule || (evidence === "official" && !pageVerified)
     ? "investigate" : recommendationFor(fitScore, evidence, status);
   const checkedIso = checkedAt.toISOString();
   const decisionDetails: OpportunityDecisionDetails = {
@@ -1187,7 +1311,7 @@ export function candidateFromBraveResult(
     location,
     format: eventFormat(text, schema),
     eligibility,
-    restrictions: restrictedPasses.length ? restrictedPasses.join("; ") : restrictions,
+    restrictions: residenceRule?.evidence ?? (restrictedPasses.length ? restrictedPasses.join("; ") : restrictions),
     access,
     commitment,
     benefits,
@@ -1235,6 +1359,7 @@ export function shouldNotifyDiscoveryCandidate(
   if (candidate.category === "course" && !/\b(?:selective|cohort|mentor(?:ship)?|fellowship|project teams?|research placement|sponsored travel)\b/i.test(candidate.sourceText)) return false;
   if (["closed", "finished", "cancelled", "not_open_yet"].includes(details.listing_status)) return false;
   if (/invite only|referral required/i.test(details.access)) return false;
+  if (details.access === FOREIGN_RESIDENCE_ACCESS) return false;
   if (details.evidence_level === "web_listing") return false;
   if (details.evidence_level === "official" && !["direct_page", "official_feed"].includes(details.verification_method ?? "")) return false;
   if (candidate.deadlineAt && new Date(candidate.deadlineAt) < checkedAt) return false;

@@ -78,57 +78,28 @@ export function reminderCandidates(row: OpportunityRow, now = new Date()): Remin
     }
   }
 
-  if (row.event_at) {
-    const eventMs = new Date(row.event_at).getTime();
-    if (eventMs > nowMs) {
-      const offsets = row.event_precision === "date"
-        ? [["1-day", -DAY_MS, 22 * HOUR_MS] as const]
-        : [
-          ["1-day", -DAY_MS, 22 * HOUR_MS] as const,
-          ["2-hours", -2 * HOUR_MS, 3 * HOUR_MS] as const,
-        ];
-      for (const [label, offset, late] of offsets) {
-        result.push(candidate(
-          `event:${label}:${row.event_at}`,
-          "event",
-          shiftedIso(row.event_at, offset),
-          row.event_at,
-          row.event_precision ?? "datetime",
-          "Event reminder",
-          `Event: ${formatDubaiMoment(row.event_at, row.event_precision)}`,
-          late,
-        ));
-      }
+  if (row.event_at && Date.parse(row.event_at) > nowMs) {
+    // Date-only records can store different placeholder hours. Give them one
+    // reminder the previous Dubai morning, valid only until local midnight.
+    const previousDay = new Date(Date.parse(row.event_at) - DAY_MS);
+    const schedule = row.event_precision === "date"
+      ? [["1-day", dailyReminderTime(previousDay, "09:00"), 15 * HOUR_MS - 1] as const]
+      : [
+        ["1-day", shiftedIso(row.event_at, -DAY_MS), 22 * HOUR_MS] as const,
+        ["2-hours", shiftedIso(row.event_at, -2 * HOUR_MS), 3 * HOUR_MS] as const,
+      ];
+    for (const [label, dueAt, late] of schedule) {
+      result.push(candidate(
+        `event:${label}:${row.event_at}`,
+        "event",
+        dueAt,
+        row.event_at,
+        row.event_precision ?? "datetime",
+        "Event reminder",
+        `Event: ${formatDubaiMoment(row.event_at, row.event_precision)}`,
+        late,
+      ));
     }
-  }
-
-  const overdueParts: string[] = [];
-  let overdueTarget: { at: string; precision: "date" | "datetime" } | null = null;
-  if (row.deadline_at && ["saved", "planning"].includes(row.status) &&
-    new Date(row.deadline_at).getTime() < nowMs) {
-    overdueParts.push("application deadline passed");
-    overdueTarget = { at: row.deadline_at, precision: row.deadline_precision ?? "datetime" };
-  }
-  if (row.event_at && new Date(row.event_at).getTime() < nowMs) {
-    overdueParts.push("event date passed");
-    overdueTarget ??= { at: row.event_at, precision: row.event_precision ?? "datetime" };
-  }
-  if (row.next_action_at && new Date(row.next_action_at).getTime() < nowMs) {
-    overdueParts.push("next action is late");
-    overdueTarget ??= { at: row.next_action_at, precision: row.next_action_at_precision ?? "datetime" };
-  }
-  if (overdueParts.length > 0 && overdueTarget) {
-    const day = dubaiDateString(now);
-    result.push(candidate(
-      `overdue:${day}`,
-      "overdue",
-      dailyReminderTime(now, "08:00"),
-      overdueTarget.at,
-      overdueTarget.precision,
-      "Opportunity needs attention",
-      overdueParts.join("; "),
-      22 * HOUR_MS,
-    ));
   }
 
   const activityBaseline = row.last_activity_at ?? row.status_confirmed_at;

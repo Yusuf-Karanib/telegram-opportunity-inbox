@@ -1,55 +1,53 @@
 # Opportunity master tracker
 
-Last official-source check: **23 October 2026**
+Organizer details below were last checked on **23 October 2026**.
 
-This file is the readable master record. Seven retained items are saved in the Telegram inbox. `Saved` means tracked only; it does **not** mean Yusuf applied or registered. Dubai AI Festival is listed below as a pending decision and is not saved or registered automatically.
+The Telegram inbox holds Yusuf's current statuses. Seven retained items were originally saved there. Saving an item records interest. Only Yusuf can confirm applying, registering or attending.
 
-## Urgent pending decision
+## Past event dates
+
+As of 2 December 2026, the recorded dates for Dubai AI Festival, NASA Space Apps and the MBZUAI symposium have passed. Attendance and application outcomes remain unconfirmed.
 
 ### Dubai AI Festival 2026
 
 - **Category:** Event and exhibition
-- **Priority:** Urgent — it starts in three days.
-- **Official status:** Event passes are available from the official registration page.
+- **October status:** The organizer offered visitor passes.
 - **Event:** **26–27 October 2026**.
 - **Location:** Dubai World Trade Centre, Hall 1 and Za'abeel Hall 3, Dubai.
 - **Cost:** The standard Event Pass is **USD 50**. Do not assume the other pass prices or eligibility without checking the live page.
 - **Eligibility:** The standard Event Pass is presented for ordinary attendees exploring AI solutions and sessions. The Guest Pass is application-only for C-level and senior executives, subject to approval. The Investor Pass is application-only for investors.
 - **Commitment:** Two days. Exact daily opening and closing times were not stated on the checked pages.
 - **Fit:** Strong for applied AI learning, founders, investors, companies, policy discussions, and in-person networking. It is a large commercial event, not a selective training programme or internship.
-- **Next action:** Decide immediately whether the USD 50 standard pass is worth it. Do not buy a pass until Yusuf approves.
 - **Official sources:** [registration and passes](https://dubaiaifestival.com/register/), [DIFC announcement](https://www.difc.com/whats-on/news/dubai-ai-festival-2026-global-collaboration), [DWTC venue listing](https://www.dwtc.com/en/events/dubai-ai-festival-2026/)
-
-## Do now
 
 ### 1. NASA Space Apps Challenge 2026
 
 - **Category:** Hackathon
-- **Priority:** High
-- **Official status:** Global registration is open through the end of the hackathon on **15 November 2026**.
+- **Published registration deadline:** **15 November 2026**.
 - **Event:** **14–15 November 2026**. Projects close **15 November at 11:59 PM local time**.
 - **Location:** Official 2026 pages exist for [Abu Dhabi](https://www.spaceappschallenge.org/2026/local-events/abu-dhabi/) and [Fujairah](https://www.spaceappschallenge.org/2026/local-events/fujairah/), but those pages do not yet publish enough venue or acceptance detail. The virtual Universal Event is the confirmed fallback.
 - **Eligibility:** All ages, backgrounds, and skill levels are welcome. Teams may have up to six people. Under-18 participants need a parent or guardian to register and accompany them. U.S. federal civil-service employees cannot register.
 - **Cost:** No global registration fee is shown, and official 2026 local pages describe participation as free. UAE-specific travel, food, and venue costs are not stated.
 - **Commitment:** Two hackathon days, plus choosing a challenge, forming a team, preparing, and submitting a project.
 - **Fit:** Strong for applied AI/software, teamwork, a public project, and credible global affiliation.
-- **Next action:** Yusuf chooses **Abu Dhabi, Fujairah, or Universal**. Then register, choose the location, and form or join a team. Keep detailed preparation in the dedicated NASA chat.
 - **Official sources:** [2026 participant journey](https://www.spaceappschallenge.org/2026/), [registration announcement](https://www.spaceappschallenge.org/blog/explore-the-next-frontier-at-the-2026-nasa-space-apps-challenge/), [participant terms](https://www.spaceappschallenge.org/legal/)
 
 ### 2. MBZUAI Agentic AI Security Symposium
 
 - **Category:** Event
-- **Priority:** High
-- **Official status:** The MBZUAI Nexus listing says **REGISTRATION OPEN**, but the button says **Register Your Interest**. This means the form is open; a seat is not confirmed until MBZUAI confirms it.
+- **October status:** The listing said **REGISTRATION OPEN** and linked to a **Register Your Interest** form. Yusuf's attendance is unknown.
 - **Event:** **11–12 November 2026**.
 - **Location:** MBZUAI, Masdar City, Abu Dhabi.
 - **Eligibility:** Not stated. The interest form is publicly linked, but selection or capacity rules are not published.
 - **Cost:** Not stated.
 - **Commitment:** Two days. Exact daily times are not stated.
 - **Fit:** Strong for agent security, computer-use safety, trustworthy AI, researchers, and practitioners.
-- **Next action:** Open the official Nexus page and review the interest form. Submit only if Yusuf approves.
 - **Uncertain:** Registration deadline, price, eligibility, capacity, and whether submitting the form guarantees admission.
 - **Official sources:** [MBZUAI Nexus event listing](https://ai-nexus.mbzuai.ac.ae/), [MBZUAI event page](https://mbzuai.ac.ae/news-events/events/agentic-ai-security-symposium-autonomy-assurance)
+
+## Programmes to recheck
+
+The terms and application status below are from the October source check. Reopen the organizer's page before acting on them.
 
 ### 3. Hub71 Initiate — possible SignBridge path
 
@@ -93,9 +91,6 @@ These are blocked from future discovery cards unless Yusuf changes the decision:
 
 ## Action order
 
-1. **Today:** Decide whether to buy the USD 50 Dubai AI Festival Event Pass for 26–27 October.
-2. **Now:** Choose a NASA participation location and register before local capacity or team preparation becomes a problem.
-3. **Now:** Decide whether to submit the MBZUAI interest form for 11–12 November.
-4. **This week:** Decide the two Hub71 Initiate questions: Abu Dhabi commitment and possible venture-builder equity.
-5. **Wait:** Do not apply to Hub71+ AI, Access, DCAI, or Sandbox until SignBridge reaches the stated stage.
+1. Check whether Hub71 Initiate is accepting applications, then decide on the Abu Dhabi commitment and possible venture-builder equity.
+2. Recheck Hub71+ AI, Access, DCAI, or Sandbox when SignBridge reaches the relevant stage.
 

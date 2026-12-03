@@ -8,6 +8,7 @@ import {
   challengeOnCandidatesFromApi,
   directListingLinks,
   type DirectListingSource,
+  ELEVENLABS_PLACEMENTS,
   discoveryCandidateIdentityKey,
   type DiscoveryCandidateInput,
   gdgCandidateFromEventPage,
@@ -24,11 +25,11 @@ import {
   shouldRefreshPreviouslySeenCandidate,
 } from "../_shared/discovery.ts";
 import { fetchPublicPage } from "../_shared/public-page.ts";
-import { discoveryCandidateExpired, discoveryRunKey } from "../_shared/scout-policy.ts";
+import { discoveryCandidateExpired, discoveryRunKey, emptyDiscoveryOutcome } from "../_shared/scout-policy.ts";
+import { deliverClaimedCard, type DeliveryResult, remainingCardAttempts } from "../_shared/discovery-delivery.ts";
 import { adminClient } from "../_shared/supabase.ts";
 import type { OpportunityDiscoveryCandidateRow, OpportunityListingStatus } from "../_shared/types.ts";
 import {
-  AmbiguousTelegramError,
   deleteMessage,
   discoveryCandidateReplyMarkup,
   editDiscoveryMessage,
@@ -52,6 +53,7 @@ const SOURCES = [
   { name: "GDG Dubai", url: "https://gdg.community.dev/gdg-dubai/" },
 ] as const;
 const DIRECT_LISTING_SOURCES: DirectListingSource[] = [
+  ELEVENLABS_PLACEMENTS,
   {
     key: "dubai-future-programs",
     name: "Dubai Future Foundation",
@@ -319,7 +321,11 @@ async function dismissDoNotTrackCandidates(database: SupabaseClient): Promise<nu
 
 async function fetchOfficialPage(url: string): Promise<string> {
   const page = await fetchPublicPage(url);
-  if (!isOfficialOpportunityUrl(page.url) && new URL(page.url).hostname !== new URL(url).hostname) {
+  const requested = new URL(url);
+  if (requested.hostname === "elevenlabs.io" && canonicalizeUrl(page.url) !== canonicalizeUrl(url)) {
+    throw new Error("ElevenLabs listing moved; the original role could not be verified");
+  }
+  if (!isOfficialOpportunityUrl(page.url) && new URL(page.url).hostname !== requested.hostname) {
     throw new Error("Official source redirected to a different organizer");
   }
   return page.text;
@@ -590,7 +596,7 @@ async function scanDirectSources(now: Date): Promise<DirectScanResult> {
     sourcesChecked += 1;
     pagesChecked += 1;
     pageUrls.add(canonicalizeUrl(source.url) ?? source.url);
-    for (const url of directListingLinks(result.value.html, source)) {
+    for (const url of directListingLinks(result.value.html, source, now)) {
       detailTasks.set(url, { source, url });
     }
   }
@@ -869,48 +875,34 @@ async function finishCandidate(
   messageId: number | null,
   errorMessage: string | null,
 ): Promise<void> {
-  const { error } = await database.from("opportunity_discovery_candidates").update({
+  const { data, error } = await database.from("opportunity_discovery_candidates").update({
     status,
     telegram_message_id: messageId,
     sent_at: status === "sent" ? new Date().toISOString() : null,
     error_message: errorMessage,
     updated_at: new Date().toISOString(),
-  }).eq("id", id).eq("status", "sending");
+  }).eq("id", id).eq("status", "sending").select("id").maybeSingle();
   if (error) throw new Error(`Could not record discovery delivery: ${error.message}`);
+  if (!data) throw new Error("Card state changed before the delivery result was recorded");
 }
 
 async function deliverCandidate(
   database: SupabaseClient,
   row: OpportunityDiscoveryCandidateRow,
-): Promise<boolean> {
+): Promise<DeliveryResult | null> {
   if (discoveryCandidateExpired(row)) {
-    await database.from("opportunity_discovery_candidates").update({
+    const { error } = await database.from("opportunity_discovery_candidates").update({
       status: "expired",
       updated_at: new Date().toISOString(),
-    }).eq("id", row.id);
-    return false;
+    }).eq("id", row.id).in("status", ["new", "failed"]);
+    if (error) throw new Error(error.message);
+    return null;
   }
-  if (!await claimCandidate(database, row.id)) return false;
-  let messageId: number;
-  try {
-    messageId = await sendHtml(
-      formatDiscoveryCandidate(row),
-      discoveryCandidateReplyMarkup(row),
-    );
-  } catch (error) {
-    const status = error instanceof AmbiguousTelegramError ? "unknown" : "failed";
-    await finishCandidate(database, row.id, status, null, safeError(error));
-    return false;
-  }
-
-  // Telegram confirmed the message. If recording fails, leave the row in the
-  // sending state so stale-claim cleanup marks it unknown instead of retrying.
-  try {
-    await finishCandidate(database, row.id, "sent", messageId, null);
-  } catch (error) {
-    console.error(`Discovery message was sent but not safely recorded: ${safeError(error)}`);
-  }
-  return true;
+  if (!await claimCandidate(database, row.id)) return null;
+  return deliverClaimedCard(
+    () => sendHtml(formatDiscoveryCandidate(row), discoveryCandidateReplyMarkup(row)),
+    (status, messageId, error) => finishCandidate(database, row.id, status, messageId, error),
+  );
 }
 
 async function handleDiscoveryRequest(request: Request): Promise<Response> {
@@ -960,7 +952,8 @@ async function handleDiscoveryRequest(request: Request): Promise<Response> {
   const recordResult = async (metrics: Record<string, unknown>): Promise<Response> => {
     const errors = Array.isArray(metrics.sourceErrors) ? metrics.sourceErrors : [];
     const update = await database.from("opportunity_discovery_runs").update({
-      status: errors.length ? "partial" : "completed",
+      status: errors.length || Number(metrics.deliveryFailed) > 0 || Number(metrics.deliveryUnknown) > 0 ||
+          Number(metrics.deliveryRecordErrors) > 0 ? "partial" : "completed",
       finished_at: new Date().toISOString(),
       metrics,
     }).eq("id", runId).eq("status", "running");
@@ -970,6 +963,7 @@ async function handleDiscoveryRequest(request: Request): Promise<Response> {
   try {
     let relevant = 0;
     let sent = 0;
+    const delivery = { deliveryFailed: 0, deliveryUnknown: 0, deliveryRecordErrors: 0 };
     let duplicates = 0;
     let deferred = 0;
     let rawSearchResults = 0;
@@ -1208,12 +1202,13 @@ async function handleDiscoveryRequest(request: Request): Promise<Response> {
     // sixth and later matches; the next search can send them after rechecking.
     let queuedCount = 0;
     if (!dryRun) {
+      const pendingFilter = "status.eq.new,and(status.eq.failed,attempt_count.lt.3)";
       const pending = await database.from("opportunity_discovery_candidates")
-        .select("*").in("status", ["new", "failed"])
+        .select("*").or(pendingFilter)
         .order("priority", { ascending: false }).order("created_at", { ascending: true }).limit(200);
       if (pending.error) throw new Error(pending.error.message);
       for (const queuedRow of (pending.data ?? []) as OpportunityDiscoveryCandidateRow[]) {
-        if (sent >= MAX_RUN_MESSAGES) break;
+        if (remainingCardAttempts(MAX_RUN_MESSAGES, sent, delivery) === 0) break;
         if (
           queuedRow.status === "failed" && (queuedRow.attempt_count >= 3 ||
             (queuedRow.claimed_at && new Date(queuedRow.claimed_at).getTime() > now.getTime() - 15 * 60_000))
@@ -1242,12 +1237,13 @@ async function handleDiscoveryRequest(request: Request): Promise<Response> {
               now,
             );
             if (!fresh || !shouldNotifyDiscoveryCandidate(fresh, now)) {
-              await database.from("opportunity_discovery_candidates").update({
+              const { error } = await database.from("opportunity_discovery_candidates").update({
                 status: "expired",
                 updated_at: now.toISOString(),
                 error_message: "The current official page no longer confirms an actionable opportunity.",
               })
                 .eq("id", queuedRow.id).in("status", ["new", "failed"]);
+              if (error) throw new Error(error.message);
               continue;
             }
             // Use the fresh facts while preserving the row's delivery claim and Save token.
@@ -1269,13 +1265,18 @@ async function handleDiscoveryRequest(request: Request): Promise<Response> {
             if (!refreshed.data) continue;
             current = refreshed.data as OpportunityDiscoveryCandidateRow;
           }
-          if (await deliverCandidate(database, current)) sent += 1;
+          const result = await deliverCandidate(database, current);
+          if (!result) continue;
+          if (result.status === "sent") sent += 1;
+          else if (result.status === "unknown") delivery.deliveryUnknown += 1;
+          else delivery.deliveryFailed += 1;
+          if (!result.recorded) delivery.deliveryRecordErrors += 1;
         } catch (error) {
           sourceErrors.push(`Queued opportunity: ${safeError(error)}`);
         }
       }
       const queue = await database.from("opportunity_discovery_candidates").select("id", { count: "exact", head: true })
-        .eq("status", "new");
+        .or(pendingFilter);
       if (queue.error) throw new Error(queue.error.message);
       queuedCount = queue.count ?? 0;
     }
@@ -1290,9 +1291,7 @@ async function handleDiscoveryRequest(request: Request): Promise<Response> {
       }).format(now));
       const runLabel = dubaiHour < 12 ? "7 AM" : "7 PM";
       const base = `${runLabel} search: ${officialSourcesChecked} official sources and ${queriesRun} web searches.`;
-      const outcome = duplicates > 0
-        ? `No new cards. ${duplicates} matches were already seen.`
-        : "No new suitable opportunities passed verification.";
+      const outcome = emptyDiscoveryOutcome(delivery, queuedCount, duplicates);
       const retry = sourceErrors.length > 0
         ? ` ${sourceErrors.length} source checks failed and will retry next run.`
         : "";
@@ -1310,6 +1309,7 @@ async function handleDiscoveryRequest(request: Request): Promise<Response> {
       checked,
       relevant,
       sent,
+      ...delivery,
       duplicates,
       inserted: insertedThisRun,
       deferred,

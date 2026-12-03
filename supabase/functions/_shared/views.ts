@@ -9,7 +9,6 @@ export function isOverdue(row: OpportunityRow, now = new Date()): boolean {
   if (row.reminder_at && new Date(row.reminder_at).getTime() < timestamp) return true;
   if (row.deadline_at && ["saved", "planning"].includes(row.status) &&
     new Date(row.deadline_at).getTime() < timestamp) return true;
-  if (row.event_at && new Date(row.event_at).getTime() < timestamp) return true;
   const activityBaseline = row.last_activity_at ?? row.status_confirmed_at;
   if (row.category === "course" && activityBaseline &&
     ["accepted", "registered", "in_progress"].includes(row.status) &&

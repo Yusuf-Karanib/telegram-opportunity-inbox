@@ -312,10 +312,10 @@ test("health shows recorded failures and stale searches without calling them suc
 });
 
 test("page fetch rejects private redirect targets and limits streamed response size", async () => {
-  const redirect: typeof fetch = async () =>
-    new Response(null, { status: 302, headers: { location: "https://127.0.0.1/" } });
+  const redirect: typeof fetch = () =>
+    Promise.resolve(new Response(null, { status: 302, headers: { location: "https://127.0.0.1/" } }));
   await assert.rejects(fetchPublicPage("https://example.com/event", redirect), /public HTTPS/);
-  const large: typeof fetch = async () =>
+  const large: typeof fetch = () => Promise.resolve(
     new Response(
       new ReadableStream({
         start(controller) {
@@ -323,6 +323,6 @@ test("page fetch rejects private redirect targets and limits streamed response s
           controller.close();
         },
       }),
-    );
+    ));
   await assert.rejects(fetchPublicPage("https://example.com/event", large), /too large/);
 });

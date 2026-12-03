@@ -45,7 +45,7 @@ import {
   safeError,
 } from "../_shared/utils.ts";
 import { rowsForView, viewCounts } from "../_shared/views.ts";
-import { discoveryCandidateExpired, discoveryHealthText, type DiscoveryRunRow } from "../_shared/scout-policy.ts";
+import { deliveryProblemText, discoveryCandidateExpired, discoveryHealthText, type DiscoveryRunRow } from "../_shared/scout-policy.ts";
 
 const MAX_WEBHOOK_BYTES = 100_000;
 const MAX_SOURCE_TEXT = 8_000;
@@ -644,7 +644,8 @@ async function handleCommand(
       : "public web/social search is not configured";
     const errorPart = errors > 0 ? ` ${errors} source checks failed and will retry.` : "";
     await sendText(
-      `Search finished: ${sent} new cards sent. ${queued} waiting for the next delivery. ${duplicates} already seen. Checked ${officialSourcesChecked} official sources and ${webPart}.${errorPart}`,
+      [`Search finished: ${sent} new cards sent. ${queued} waiting for the next delivery.`, deliveryProblemText(result),
+        `${duplicates} already seen. Checked ${officialSourcesChecked} official sources and ${webPart}.${errorPart}`].filter(Boolean).join(" "),
     );
     return;
   }

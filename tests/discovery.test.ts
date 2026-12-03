@@ -113,7 +113,7 @@ test("rejects a promo-code guide even when it mentions real technology events", 
 });
 
 test("builds fifteen broad searches including Arabic, social, and UAE ecosystem sources", () => {
-  const searches = opportunitySearchQueries(new Date("2026-10-08T08:00:00Z"));
+  const searches = opportunitySearchQueries(new Date("2026-10-08T03:00:00Z"));
   assert.equal(searches.length, 15);
   for (const search of searches) {
     assert.ok(search.query.length <= 600);

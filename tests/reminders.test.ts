@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dueReminder, reminderCandidates } from "../supabase/functions/_shared/reminders.ts";
+import { dueReminder, dueReminders, reminderCandidates } from "../supabase/functions/_shared/reminders.ts";
 import { opportunityFixture } from "./fixtures.ts";
 
 test("a due manual reminder is selected", () => {
@@ -53,6 +53,56 @@ test("saved event dates still receive event reminders", () => {
   });
   const candidates = reminderCandidates(row, new Date("2026-09-09T08:00:00.000Z"));
   assert.equal(candidates.some((item) => item.kind === "event"), true);
+});
+
+test("the NASA event and its submission deadline stop producing alerts after the deadline", () => {
+  const nasa = opportunityFixture({
+    category: "hackathon",
+    event_at: "2026-11-13T20:00:00Z",
+    event_precision: "date",
+    event_raw: "14-15 November 2026",
+    deadline_at: "2026-11-15T19:59:00Z",
+    deadline_precision: "datetime",
+  });
+  assert.deepEqual(dueReminders(nasa, new Date("2026-11-15T18:00:00Z")).map((r) => r.kind), ["deadline"]);
+  for (const timestamp of ["2026-11-15T19:59:00Z", "2026-11-16T04:00:00Z", "2026-12-02T04:00:00Z"]) {
+    assert.deepEqual(dueReminders(nasa, new Date(timestamp)), []);
+  }
+});
+
+test("a date-only symposium never sends a late advance alert on the event's first day", () => {
+  for (const eventAt of ["2026-11-10T20:00:00Z", "2026-11-11T19:59:00Z"]) {
+    const symposium = opportunityFixture({
+      category: "event",
+      status: "registered",
+      event_at: eventAt,
+      event_raw: "11-12 November 2026",
+      event_precision: "date",
+    });
+    assert.equal(dueReminder(symposium, new Date("2026-11-10T05:00:00Z"))?.kind, "event");
+    for (const timestamp of ["2026-11-10T20:00:00Z", "2026-11-12T04:00:00Z", "2026-11-21T04:00:00Z"]) {
+      assert.deepEqual(dueReminders(symposium, new Date(timestamp)), []);
+    }
+  }
+});
+
+test("an explicit post-event follow-up keeps its original delivery key across worker runs", () => {
+  const event = opportunityFixture({
+    event_at: "2026-11-11T08:00:00Z",
+    event_precision: "datetime",
+    next_action: "Follow up with the mentor",
+    next_action_at: "2026-11-13T04:00:00Z",
+    reminder_at: "2026-11-14T04:00:00Z",
+  });
+  const followUp = `next-action:${event.next_action_at}`;
+  const manual = `manual:${event.reminder_at}`;
+  assert.deepEqual(dueReminders(event, new Date("2026-11-13T04:00:00Z")).map((r) => r.key), [followUp]);
+  for (const timestamp of ["2026-11-14T04:00:00Z", "2026-11-15T04:00:00Z"]) {
+    assert.deepEqual(dueReminders(event, new Date(timestamp)).map((r) => r.key), [manual, followUp]);
+  }
+  for (const status of ["completed", "rejected"] as const) {
+    assert.deepEqual(dueReminders({ ...event, status }, new Date("2026-11-15T04:00:00Z")), []);
+  }
 });
 
 test("course inactivity needs a recorded last activity", () => {
